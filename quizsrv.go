@@ -65,13 +65,13 @@ func main() {
 
 	fmt.Println("will serve files from", filepath.Join(*configFolder, "files"))
 
-	http.HandleFunc("/mkexam", genExam)
+	http.HandleFunc("/mkexam", limitExams(genExam))
 	http.HandleFunc("/source", sourceHandler)
 	http.HandleFunc("/source/", sourceHandler)
 	http.HandleFunc("/api/source", sourceHandler)
-	http.HandleFunc("/mkexamAll", genAllExams)
-	http.HandleFunc("/mkexamAllInOne", genExamAllInOne)
-	http.HandleFunc("/mkexamCategories", genExamCategories)
+	http.HandleFunc("/mkexamAll", limitExams(genAllExams))
+	http.HandleFunc("/mkexamAllInOne", limitExams(genExamAllInOne))
+	http.HandleFunc("/mkexamCategories", limitExams(genExamCategories))
 	http.HandleFunc("/files/", http.StripPrefix("/files/", http.FileServer(http.Dir(filepath.Join(*configFolder, "files")))).ServeHTTP)
 	http.HandleFunc("/connect", connect)
 	http.HandleFunc("/cia", http.RedirectHandler("/courses/cia", http.StatusMovedPermanently).ServeHTTP)
@@ -96,11 +96,9 @@ func main() {
 			tlsconf = tlsconfig.NewServerTLSConfig(tlsconfig.TLSModeServerStrict)
 
 			makeServer = func() *http.Server {
-				return &http.Server{
-					Addr:      ":443",
-					Handler:   nil,
-					TLSConfig: tlsconf,
-				}
+				server := newServer(":443", http.DefaultServeMux)
+				server.TLSConfig = tlsconf
+				return server
 			}
 
 			// init server
@@ -150,7 +148,7 @@ func main() {
 
 		// redirect HTTP to HTTPS
 		fmt.Println("starting HTTP Listener on Port 80")
-		go http.ListenAndServe(":80", http.HandlerFunc(simplecert.Redirect))
+		go newServer(":80", http.HandlerFunc(simplecert.Redirect)).ListenAndServe()
 
 		// enable hot reload
 		// now set GetCertificate to the reloaders GetCertificateFunc to enable hot reload
@@ -165,6 +163,6 @@ func main() {
 		// block forever, to avoid having main quit after the first renewal
 		<-make(chan struct{})
 	} else {
-		log.Fatal(http.ListenAndServe(*addr, nil))
+		log.Fatal(newServer(*addr, http.DefaultServeMux).ListenAndServe())
 	}
 }

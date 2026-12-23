@@ -3,16 +3,13 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/dreadl0ck/cryptoutils"
-	"log"
 	"math/rand"
 	"net/http"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/dreadl0ck/cryptoutils"
 )
 
 func genExamCategories(w http.ResponseWriter, r *http.Request) {
@@ -20,7 +17,7 @@ func genExamCategories(w http.ResponseWriter, r *http.Request) {
 	rand.Seed(time.Now().UnixNano())
 
 	var (
-		output   string
+		output string
 	)
 
 	err := r.ParseForm()
@@ -31,7 +28,8 @@ func genExamCategories(w http.ResponseWriter, r *http.Request) {
 
 	id, err := cryptoutils.RandomString(10)
 	if err != nil {
-		log.Fatal(err)
+		examFailed(w, err)
+		return
 	}
 
 	// generate exams until all questions have been used
@@ -61,7 +59,6 @@ func genExamCategories(w http.ResponseWriter, r *http.Request) {
 
 		var (
 			category = cou.Categories[strings.ToLower(c)]
-			current  int
 			val      = r.FormValue(c)
 			flagged  []string
 		)
@@ -107,28 +104,15 @@ func genExamCategories(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		var (
-			numFlagged = len(flagged)
-		)
+		selected := flaggedQuestions(category, flagged)
+		if len(flagged) == 0 {
+			for i := range category {
+				selected = append(selected, i)
+			}
+		}
 
 		// write questions
-		for i := 0; i < len(category); i++ {
-
-			if numFlagged > 0 {
-				if i >= numFlagged {
-					break
-				}
-				n, err := strconv.Atoi(flagged[i])
-				if err == nil {
-					current = n
-				} else {
-					fmt.Println("invalid integer in flagged values", flagged[i])
-					continue
-				}
-			} else {
-				current = i
-			}
-
+		for _, current := range selected {
 			count++
 
 			examQuestions += strconv.Itoa(count) + ") " + fixLinks(category[current].Question)
@@ -148,59 +132,12 @@ func genExamCategories(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		var base string
-		if *tls {
-			// TODO: dont hardcode paths
-			base = filepath.Join("/etc/quizsrv", "files", id)
-		} else {
-			base = filepath.Join(*configFolder, "files", id)
-		}
-		_ = os.MkdirAll(base, 0777)
-
-		fq, err := os.Create(filepath.Join(base, "examQuestions.md"))
+		links, err := writeExam(r.Context(), id, strings.ToUpper(courseID)+"-Exam-Category-"+strings.ToUpper(c)+"-", examQuestions, examSolutions)
 		if err != nil {
-			log.Fatal(err)
+			examFailed(w, err)
+			return
 		}
-		fq.WriteString(examQuestions)
-
-		fs, err := os.Create(filepath.Join(base, "examSolutions.md"))
-		if err != nil {
-			log.Fatal(err)
-		}
-		fs.WriteString(examSolutions)
-
-		err = fq.Close()
-		if err != nil {
-			log.Fatal(err)
-		}
-
-		err = fs.Close()
-		if err != nil {
-			log.Fatal(err)
-		}
-
-		var e string
-		if *tls {
-			e = "/usr/bin/mdtopdf"
-		} else {
-			e = "mdtopdf"
-		}
-
-		examName := strings.ToUpper(courseID) + "-Exam-Category-" + strings.ToUpper(c) + "-"
-
-		err = exec.Command(e, "-i", filepath.Join(base, "examSolutions.md"), "-o", filepath.Join(base, "/" + examName + "Solutions.pdf")).Run()
-		if err != nil {
-			log.Fatal(err)
-		}
-
-		err = exec.Command(e, "-i", filepath.Join(base, "examQuestions.md"), "-o", filepath.Join(base, "/" + examName + "Questions.pdf")).Run()
-		if err != nil {
-			log.Fatal(err)
-		}
-
-		dir, _ := os.Getwd()
-		fmt.Println("done! generated exam", id, "to", base, "pwd:", dir)
-		output += "<a target='_blank' href='/files/" + id + "/" + examName + "Questions.pdf'>" + examName + "Questions.pdf</a><br><a target='_blank' href='/files/" + id + "/"+examName + "Solutions.pdf'>" + examName + "Solutions.pdf</a><br>"
+		output += links
 	}
 
 	w.WriteHeader(http.StatusOK)

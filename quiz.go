@@ -2,14 +2,18 @@ package main
 
 import (
 	"fmt"
-	"github.com/gorilla/websocket"
 	"log"
-	"math/rand"
 	"net/http"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/gorilla/websocket"
 )
+
+// quizIdleTimeout closes connections whose visitor has gone.
+const quizIdleTimeout = 2 * time.Hour
 
 func connect(w http.ResponseWriter, r *http.Request) {
 	c, err := upgrader.Upgrade(w, r, nil)
@@ -18,6 +22,7 @@ func connect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer c.Close()
+	c.SetReadLimit(1 << 16)
 
 	_, helloMsg, err := c.ReadMessage()
 	if err != nil {
@@ -26,10 +31,9 @@ func connect(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var (
-		s          = strings.Split(string(helloMsg), ";")
-		location   = s[0]
-		flagged    = strings.Split(s[1], ",")
-		courseName = r.FormValue("course")
+		location, flags, _ = strings.Cut(string(helloMsg), ";")
+		flagged            = strings.Split(flags, ",")
+		courseName         = r.FormValue("course")
 	)
 
 	fmt.Println("flagged", flagged)
@@ -48,7 +52,6 @@ func connect(w http.ResponseWriter, r *http.Request) {
 	var (
 		category      = cou.Categories[catName]
 		done          = initDoneSlice(category, flagged)
-		current       int
 		previousIndex int
 	)
 
@@ -61,16 +64,16 @@ func connect(w http.ResponseWriter, r *http.Request) {
 
 	fmt.Println(len(category), filepath.Base(location), location)
 
-	for {
-		current = rand.Intn(len(category))
-		if !hasBeenAsked(current, done) {
-			break
-		}
+	current, ok := nextQuestion(category, done)
+	if !ok {
+		writeDone(c, r)
+		return
 	}
 
 	writeQuestion(c, category, current)
 
 	for {
+		c.SetReadDeadline(time.Now().Add(quizIdleTimeout))
 		_, message, err := c.ReadMessage()
 		if err != nil {
 			log.Println(r.RemoteAddr, "read:", err)
@@ -100,23 +103,13 @@ func connect(w http.ResponseWriter, r *http.Request) {
 				previousIndex--
 
 				if previousIndex == 0 {
-					for {
-						current = rand.Intn(len(category))
-						if !hasBeenAsked(current, done) {
-							break
-						}
-					}
+					current, _ = nextQuestion(category, done)
 				} else {
 					current = done[len(done)-previousIndex]
 				}
 
 			} else {
-				for {
-					current = rand.Intn(len(category))
-					if !hasBeenAsked(current, done) {
-						break
-					}
-				}
+				current, _ = nextQuestion(category, done)
 			}
 
 			writeQuestion(c, category, current)
@@ -126,7 +119,7 @@ func connect(w http.ResponseWriter, r *http.Request) {
 
 		case "previous":
 
-			if len(done)-previousIndex+1 >= 0 {
+			if len(done) > 0 && len(done)-previousIndex+1 >= 0 {
 
 				previousIndex++
 

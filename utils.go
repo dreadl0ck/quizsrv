@@ -20,6 +20,42 @@ func hasBeenAsked(current int, done []int) bool {
 	return false
 }
 
+// flaggedQuestions returns the valid question numbers in flagged.
+func flaggedQuestions(category []question, flagged []string) (out []int) {
+	for _, f := range flagged {
+		i, err := strconv.Atoi(f)
+		if err != nil || i < 0 || i >= len(category) {
+			fmt.Println("ignoring flagged value", f)
+			continue
+		}
+		out = append(out, i)
+	}
+	return out
+}
+
+// randomQuestions returns up to n different question numbers, without the light bulb jokes.
+func randomQuestions(category []question, n int) (out []int) {
+	for _, i := range rand.Perm(len(category)) {
+		if len(out) >= n {
+			break
+		}
+		if !strings.Contains(category[i].Question, "light bulb") {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// nextQuestion picks a question that is not in done and reports false when none is left.
+func nextQuestion(category []question, done []int) (int, bool) {
+	for _, i := range rand.Perm(len(category)) {
+		if !hasBeenAsked(i, done) {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
 func writeQuestion(c *websocket.Conn, category []question, current int) {
 	c.WriteMessage(websocket.TextMessage, append([]byte("index="+strconv.Itoa(current)+":"), blackfriday.Run([]byte(category[current].Question))...))
 }
