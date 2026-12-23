@@ -23,7 +23,8 @@ COPY --from=build /payload/zoneinfo.zip /zoneinfo.zip
 COPY --from=build /payload/mdtopdf /usr/bin/mdtopdf
 COPY --from=build /payload/quizsrv /usr/sbin/quizsrv
 COPY --from=build /payload/pages /etc/quizsrv/pages
-COPY --from=build /payload/files /etc/quizsrv/files
+# The server writes generated exams here.
+COPY --from=build --chown=65532:65532 /payload/files /etc/quizsrv/files
 COPY --from=build /payload/courses /etc/quizsrv/courses
 COPY --from=build /payload/source /etc/quizsrv/source
 COPY --from=build /payload/licenses /etc/quizsrv/licenses
