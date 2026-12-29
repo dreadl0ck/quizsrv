@@ -20,15 +20,20 @@ func hasBeenAsked(current int, done []int) bool {
 	return false
 }
 
-// flaggedQuestions returns the valid question numbers in flagged.
+// flaggedQuestions returns the valid question numbers in flagged, each once.
 func flaggedQuestions(category []question, flagged []string) (out []int) {
+	seen, ignored := make(map[int]bool, len(category)), 0
 	for _, f := range flagged {
 		i, err := strconv.Atoi(f)
-		if err != nil || i < 0 || i >= len(category) {
-			fmt.Println("ignoring flagged value", f)
+		if err != nil || i < 0 || i >= len(category) || seen[i] {
+			ignored++
 			continue
 		}
+		seen[i] = true
 		out = append(out, i)
+	}
+	if ignored > 0 {
+		fmt.Println("ignored", ignored, "flagged values")
 	}
 	return out
 }
@@ -85,7 +90,6 @@ func initDoneSlice(category []question, flagged []string) (out []int) {
 	for _, f := range flagged {
 		i, err := strconv.Atoi(f)
 		if err != nil {
-			fmt.Println(i, err)
 			continue
 		}
 		flaggedMap[i] = struct{}{}
@@ -114,25 +118,25 @@ func shuffle(src []string) []string {
 
 func fixLinks(in string) string {
 
-	var out string
+	var out strings.Builder
 	for _, line := range strings.Split(in, "\n") {
 
 		if line == "" {
-			out += "    \n"
+			out.WriteString("    \n")
 			continue
 		}
 
 		if strings.HasPrefix(line, "!") {
 			if *tls {
-				out += strings.ReplaceAll(line, "/files/img/", "./etc/quizsrv/files/img/") + "\n"
+				out.WriteString(strings.ReplaceAll(line, "/files/img/", "./etc/quizsrv/files/img/") + "\n")
 			} else {
-				out += strings.ReplaceAll(line, "/files/img/", "./files/img/")
+				out.WriteString(strings.ReplaceAll(line, "/files/img/", "./files/img/"))
 			}
 			continue
 		}
 
-		out += line + "\n"
+		out.WriteString(line + "\n")
 	}
 
-	return out
+	return out.String()
 }

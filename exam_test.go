@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -70,6 +71,42 @@ func TestExamsFinish(t *testing.T) {
 					t.Fatalf("question missing: %v\n%s", err, text)
 				}
 			})
+		}
+	}
+}
+
+// A 1 MB request can repeat a question 200,000 times.
+func TestRepeatedQuestionsAreWrittenOnce(t *testing.T) {
+	flagged := "[" + strings.TrimSuffix(strings.Repeat(`"1",`, 200_000), ",") + "]"
+	for name, handler := range map[string]http.HandlerFunc{
+		"one": genExam, "all": genAllExams, "all in one": genExamAllInOne, "categories": genExamCategories,
+	} {
+		t.Run(name, func(t *testing.T) {
+			setupCourse(t, copySource)
+			if w := handle(t, handler, url.Values{"course": {"sne"}, "crypto": {flagged}}); w.Code != http.StatusOK {
+				t.Fatalf("%d %s", w.Code, w.Body.String())
+			}
+			exams, _ := filepath.Glob(filepath.Join(*configFolder, "files", "*", "examQuestions.md"))
+			text, err := os.ReadFile(exams[0])
+			if err != nil || strings.Count(string(text), "two?") != 1 {
+				t.Fatalf("the question appears %d times, err %v", strings.Count(string(text), "two?"), err)
+			}
+		})
+	}
+}
+
+func TestExamStopsWhenTheTimeIsUp(t *testing.T) {
+	for name, handler := range map[string]http.HandlerFunc{
+		"one": genExam, "all": genAllExams, "all in one": genExamAllInOne, "categories": genExamCategories,
+	} {
+		setupCourse(t, copySource)
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		w := httptest.NewRecorder()
+		handler(w, httptest.NewRequest(http.MethodGet, "/?course=sne", nil).WithContext(ctx))
+		exams, _ := filepath.Glob(filepath.Join(*configFolder, "files", "*"))
+		if w.Code != http.StatusInternalServerError || len(exams) != 0 {
+			t.Errorf("%s: %d, %d exams written", name, w.Code, len(exams))
 		}
 	}
 }

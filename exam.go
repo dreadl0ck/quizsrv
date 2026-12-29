@@ -17,8 +17,8 @@ func genExam(w http.ResponseWriter, r *http.Request) {
 	rand.Seed(time.Now().UnixNano())
 
 	var (
-		examQuestions string
-		examSolutions string
+		examQuestions strings.Builder
+		examSolutions strings.Builder
 		count         int
 	)
 
@@ -38,11 +38,11 @@ func genExam(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// write header
-	examQuestions += "# " + strings.ToUpper(courseID) + " Test Exam" + "\n"
-	examQuestions += "\n> ID: " + id + "\n\n"
+	examQuestions.WriteString("# " + strings.ToUpper(courseID) + " Test Exam" + "\n")
+	examQuestions.WriteString("\n> ID: " + id + "\n\n")
 
-	examSolutions += "# " + strings.ToUpper(courseID) + " Test Exam Solution" + "\n"
-	examSolutions += "\n> ID: " + id + "\n\n"
+	examSolutions.WriteString("# " + strings.ToUpper(courseID) + " Test Exam Solution" + "\n")
+	examSolutions.WriteString("\n> ID: " + id + "\n\n")
 
 	err = r.ParseForm()
 	if err != nil {
@@ -67,14 +67,14 @@ func genExam(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				fmt.Println(err)
 			}
-			fmt.Println("will only include", flagged, "for category", c)
+			fmt.Println("will only include", len(flagged), "questions for category", c)
 
 			flagged = shuffle(flagged)
 		}
 
 		// write category
-		examQuestions += "\n### " + strings.ToUpper(c) + "\n"
-		examSolutions += "\n### " + strings.ToUpper(c) + "\n"
+		examQuestions.WriteString("\n### " + strings.ToUpper(c) + "\n")
+		examSolutions.WriteString("\n### " + strings.ToUpper(c) + "\n")
 
 		if c == "history" {
 			count++
@@ -84,17 +84,17 @@ func genExam(w http.ResponseWriter, r *http.Request) {
 				if strings.HasPrefix(q, "CIA") {
 					continue
 				}
-				examQuestions += strconv.Itoa(count) + ") Name the author of the following quote and explain his intentions:  \n"
-				examQuestions += "    \n"
-				examQuestions += "    " + q + "\n"
-				examQuestions += "    \n\n"
+				examQuestions.WriteString(strconv.Itoa(count) + ") Name the author of the following quote and explain his intentions:  \n")
+				examQuestions.WriteString("    \n")
+				examQuestions.WriteString("    " + q + "\n")
+				examQuestions.WriteString("    \n\n")
 
-				examSolutions += strconv.Itoa(count) + ") Name the author of the following quote and explain his intentions:  \n"
-				examSolutions += "    \n"
-				examSolutions += "    " + q + "\n"
-				examSolutions += "    \n"
-				examSolutions += "    " + author
-				examSolutions += "    \n"
+				examSolutions.WriteString(strconv.Itoa(count) + ") Name the author of the following quote and explain his intentions:  \n")
+				examSolutions.WriteString("    \n")
+				examSolutions.WriteString("    " + q + "\n")
+				examSolutions.WriteString("    \n")
+				examSolutions.WriteString("    " + author)
+				examSolutions.WriteString("    \n")
 				break
 			}
 		}
@@ -107,28 +107,32 @@ func genExam(w http.ResponseWriter, r *http.Request) {
 
 		// write questions
 		for _, current := range selected {
+			if err := r.Context().Err(); err != nil {
+				examFailed(w, err)
+				return
+			}
 			count++
 
-			examQuestions += strconv.Itoa(count) + ") " + fixLinks(category[current].Question)
-			examQuestions += "    \n"
+			examQuestions.WriteString(strconv.Itoa(count) + ") " + fixLinks(category[current].Question))
+			examQuestions.WriteString("    \n")
 
-			examSolutions += strconv.Itoa(count) + ") " + fixLinks(category[current].Question)
-			examSolutions += "    \n"
+			examSolutions.WriteString(strconv.Itoa(count) + ") " + fixLinks(category[current].Question))
+			examSolutions.WriteString("    \n")
 
 			var res string
 			for _, line := range strings.Split(category[current].Answer, "\n") {
 				res = fixLinks(line)
 				if strings.HasPrefix(res, "!") {
-					examSolutions += fixLinks(line)
+					examSolutions.WriteString(fixLinks(line))
 				} else {
-					examSolutions += "    " + fixLinks(line)
+					examSolutions.WriteString("    " + fixLinks(line))
 				}
 			}
 
 		}
 	}
 
-	links, err := writeExam(r.Context(), id, strings.ToUpper(courseID)+"-Exam-", examQuestions, examSolutions)
+	links, err := writeExam(r.Context(), id, strings.ToUpper(courseID)+"-Exam-", examQuestions.String(), examSolutions.String())
 	if err != nil {
 		examFailed(w, err)
 		return

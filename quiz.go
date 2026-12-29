@@ -23,6 +23,7 @@ func connect(w http.ResponseWriter, r *http.Request) {
 	}
 	defer c.Close()
 	c.SetReadLimit(1 << 16)
+	c.SetReadDeadline(time.Now().Add(30 * time.Second))
 
 	_, helloMsg, err := c.ReadMessage()
 	if err != nil {
